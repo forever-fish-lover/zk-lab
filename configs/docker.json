@@ -1,0 +1,23 @@
+{
+  "profile": "docker-single-host",
+  "backend": "docker",
+  "topology_note": "3 ZooKeeper containers on ONE physical host: real ZAB, but a single host failure domain.",
+  "nodes": [
+    {"sid": 1, "container": "zk1", "client": "127.0.0.1:2181", "admin": "http://127.0.0.1:8081"},
+    {"sid": 2, "container": "zk2", "client": "127.0.0.1:2182", "admin": "http://127.0.0.1:8082"},
+    {"sid": 3, "container": "zk3", "client": "127.0.0.1:2183", "admin": "http://127.0.0.1:8083"}
+  ],
+  "settings": {
+    "rate_ops_per_s": 5,
+    "probe_rate_ops_per_s": 2,
+    "session_timeout_s": 10,
+    "op_deadline_s": 3,
+    "drain_deadline_s": 30,
+    "recovery_deadline_s": 45,
+    "poll_interval_s": 0.25,
+    "http_timeout_s": 0.4,
+    "max_retries_per_op": 30,
+    "no_quorum_window_s": 15,
+    "e3_baseline_acks": 20
+  }
+}

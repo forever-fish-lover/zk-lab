@@ -1,0 +1,95 @@
+# ZooKeeper 3-node ensemble for the leader-failover / ZAB demo.
+#
+# - 3 voting servers (zk1..zk3); the controller (Python harness) runs on the host.
+# - restart: "no"  -> a killed leader stays dead until you start it yourself (plan §5, Restart=no).
+# - named volumes  -> `docker compose start zkN` rejoins with its original data (experiment E4).
+# - fixed IPs      -> a restarted container comes back on the same address, so peers re-resolve cleanly.
+# - host ports are bound to 127.0.0.1 only; nothing is exposed to the LAN/internet.
+#
+# Pin the image version; record it in the run manifest.
+
+x-zk-common: &zk-common
+  image: zookeeper:3.9.3
+  restart: "no"
+  cap_add:
+    - NET_ADMIN            # lets you add latency / partitions with tc or iptables later
+  environment: &zk-env
+    ZOO_SERVERS: >-
+      server.1=zk1:2888:3888;2181
+      server.2=zk2:2888:3888;2181
+      server.3=zk3:2888:3888;2181
+    ZOO_TICK_TIME: 2000
+    ZOO_INIT_LIMIT: 10
+    ZOO_SYNC_LIMIT: 5
+    ZOO_STANDALONE_ENABLED: "false"
+    ZOO_ADMINSERVER_ENABLED: "true"
+    ZOO_4LW_COMMANDS_WHITELIST: "srvr,stat,mntr,ruok,conf,cons"
+    ZOO_AUTOPURGE_PURGEINTERVAL: 0     # keep every snapshot/txn log for the post-run audit
+    JVMFLAGS: "-Xms128m -Xmx512m"
+
+services:
+  zk1:
+    <<: *zk-common
+    container_name: zk1
+    hostname: zk1
+    environment:
+      <<: *zk-env
+      ZOO_MY_ID: 1
+    volumes:
+      - zk1-data:/data
+      - zk1-datalog:/datalog
+    networks:
+      zknet:
+        ipv4_address: 172.30.0.11
+    ports:
+      - "127.0.0.1:2181:2181"   # client
+      - "127.0.0.1:8081:8080"   # AdminServer
+
+  zk2:
+    <<: *zk-common
+    container_name: zk2
+    hostname: zk2
+    environment:
+      <<: *zk-env
+      ZOO_MY_ID: 2
+    volumes:
+      - zk2-data:/data
+      - zk2-datalog:/datalog
+    networks:
+      zknet:
+        ipv4_address: 172.30.0.12
+    ports:
+      - "127.0.0.1:2182:2181"
+      - "127.0.0.1:8082:8080"
+
+  zk3:
+    <<: *zk-common
+    container_name: zk3
+    hostname: zk3
+    environment:
+      <<: *zk-env
+      ZOO_MY_ID: 3
+    volumes:
+      - zk3-data:/data
+      - zk3-datalog:/datalog
+    networks:
+      zknet:
+        ipv4_address: 172.30.0.13
+    ports:
+      - "127.0.0.1:2183:2181"
+      - "127.0.0.1:8083:8080"
+
+networks:
+  zknet:
+    name: zknet
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+
+volumes:
+  zk1-data:
+  zk1-datalog:
+  zk2-data:
+  zk2-datalog:
+  zk3-data:
+  zk3-datalog:
