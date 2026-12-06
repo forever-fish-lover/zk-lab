@@ -14,9 +14,9 @@
 ```powershell
 docker compose up -d                       # 啟動 zk1~zk3
 uv sync --python 3.12                      # 第一次：建立 .venv
-uv run python -m zklab status              # 看角色與健康狀態
-uv run python -m zklab run e2              # 主實驗：殺 Leader
-uv run python -m zklab run e2 --trials 5   # 正式量測：連跑 5 次
+uv run python -m src status                # 看角色與健康狀態
+uv run python -m src run e2                # 主實驗：殺 Leader
+uv run python -m src run e2 --trials 5     # 正式量測：連跑 5 次
 ```
 
 結束代碼：`0` PASS、`1` FAIL、`2` INCONCLUSIVE、`3` 環境／程式錯誤。
@@ -37,11 +37,15 @@ uv run python -m zklab run e2 --trials 5   # 正式量測：連跑 5 次
 |---|---|
 | `docker-compose.yml` | 3 個 ZK container，`restart: "no"`、固定 IP、各自的 volume |
 | `configs/docker.json` | inventory：節點、port、速率、逾時等設定 |
-| `zklab/backend.py` | DockerBackend：確認 PID 1 是 QuorumPeerMain、核對身分後才 SIGKILL、重啟 |
-| `zklab/collector.py` | 每 250 ms 平行查詢各節點 AdminServer 的 `zabstate`／`leader` |
-| `zklab/workload.py` | Writer：不可變的 create-only 紀錄，每筆操作有明確狀態機（API_OK／UNKNOWN／NOT_SENT／RECONCILED_PRESENT／CONFLICT） |
-| `zklab/audit.py` | 每台各用一個只連該節點的 client，先寫 barrier 作 freshness fence，再讀全部資料，檢查不變量 |
-| `zklab/scenarios.py` | E0～E4 實驗流程與指標 |
+| `src/__main__.py` | 命令列入口（`python -m src ...`） |
+| `src/backend.py` | DockerBackend：確認 PID 1 是 QuorumPeerMain、核對身分後才 SIGKILL、重啟 |
+| `src/collector.py` | 每 250 ms 平行查詢各節點 AdminServer 的 `zabstate`／`leader` |
+| `src/workload.py` | Writer：不可變的 create-only 紀錄，每筆操作有明確狀態機（API_OK／UNKNOWN／NOT_SENT／RECONCILED_PRESENT／CONFLICT） |
+| `src/audit.py` | 每台各用一個只連該節點的 client，先寫 barrier 作 freshness fence，再讀全部資料，檢查不變量 |
+| `src/scenarios/base.py` | 共用流程：preflight、writer、故障注入、E4 重新加入、稽核、輸出結果 |
+| `src/scenarios/baseline.py` | E0 正常基線 |
+| `src/scenarios/failover.py` | E1 殺 Follower、E2 殺 Leader（共用同一段單點故障流程） |
+| `src/scenarios/quorum_loss.py` | E3 失去多數派 |
 
 ## 每次實驗的輸出 `runs/<run_id>/`
 

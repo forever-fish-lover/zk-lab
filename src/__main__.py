@@ -1,8 +1,8 @@
 """CLI.
 
-  uv run python -m zklab status
-  uv run python -m zklab preflight
-  uv run python -m zklab run e2 [--trials 5]
+  uv run python -m src status
+  uv run python -m src preflight
+  uv run python -m src run e2 [--trials 5]
 
 Exit code: 0 PASS, 1 FAIL, 2 INCONCLUSIVE, 3 harness/environment error.
 """
@@ -69,7 +69,7 @@ def cmd_run(inv, scenario: str, trials: int, out: str) -> int:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog="zklab")
+    ap = argparse.ArgumentParser(prog="python -m src")
     ap.add_argument("--inventory", default="configs/docker.json")
     ap.add_argument("--out", default="runs")
     sub = ap.add_subparsers(dest="cmd", required=True)
