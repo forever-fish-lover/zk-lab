@@ -7,9 +7,73 @@ const CELL = { LEADER: "leader", FOLLOWER: "follower", DOWN: "down" };
 const ROLE_TEXT = { LEADER: "LEADER", FOLLOWER: "Follower", DOWN: "已停止", NOT_SERVING: "不提供服務", UNREACHABLE: "連不到", UNKNOWN: "?" };
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
+class NeedLogin extends Error {}
+
+// Admin-only endpoints redirect to the Cloudflare Access login page when the browser has no
+// admin session; fetch must not follow that (it is cross-origin), so we detect it instead.
 async function api(path, opts) {
-  const r = await fetch(path, opts);
-  return r.json();
+  let r;
+  try {
+    r = await fetch(path, { ...opts, redirect: "manual" });
+  } catch (e) {
+    offline(true);
+    throw e;
+  }
+  if (r.type === "opaqueredirect" || r.status === 401 || r.status === 403) {
+    offline(false);
+    setAdmin(null);
+    throw new NeedLogin();
+  }
+  try {
+    const d = await r.json();
+    offline(false);
+    return d;
+  } catch (e) {
+    offline(true);
+    throw e;
+  }
+}
+
+// Wraps an admin action: a missing login becomes a clear prompt, not an "offline" banner.
+async function adminApi(path, opts) {
+  try {
+    return await api(path, opts);
+  } catch (e) {
+    if (e instanceof NeedLogin) {
+      alert("這個操作需要管理員權限。請按右上角「管理員登入」，用管理員信箱登入後再試一次。");
+      return null;
+    }
+    throw e;
+  }
+}
+
+function setAdmin(info) {
+  const a = $("#admin");
+  if (!a) return;
+  if (info) {
+    a.textContent = info.email ? `管理員：${info.email}` : "管理員（本機）";
+    a.className = "pill ok";
+    a.removeAttribute("href");
+  } else {
+    a.textContent = "管理員登入";
+    a.className = "pill idle";
+    a.href = "/api/run/login";
+  }
+}
+
+async function checkAdmin() {
+  try { setAdmin(await api("/api/run/whoami")); } catch { /* setAdmin(null) already ran for NeedLogin */ }
+}
+
+// Banner shown while the Flask server cannot be reached, so a dead server never looks like a stuck run.
+function offline(on) {
+  let b = document.getElementById("offline");
+  if (!on) { if (b) b.remove(); return; }
+  if (b) return;
+  b = document.createElement("div");
+  b.id = "offline";
+  b.textContent = "連不到控制台伺服器（程序可能已停止）。畫面上的狀態不再更新；請重新啟動 uv run python -m src.webui，並檢查 ZooKeeper 是否需要手動恢復。";
+  document.body.prepend(b);
 }
 
 // ---------- cluster ----------
@@ -58,11 +122,12 @@ document.addEventListener("click", async (e) => {
   const b = e.target.closest("button");
   if (!b) return;
   let r;
-  if (b.dataset.kill) r = await api(`/api/node/${b.dataset.kill}/kill`, { method: "POST" });
-  else if (b.dataset.start) r = await api(`/api/node/${b.dataset.start}/start`, { method: "POST" });
-  else if (b.id === "kill-leader") r = await api("/api/kill-leader", { method: "POST" });
+  if (b.dataset.kill) r = await adminApi(`/api/node/${b.dataset.kill}/kill`, { method: "POST" });
+  else if (b.dataset.start) r = await adminApi(`/api/node/${b.dataset.start}/start`, { method: "POST" });
+  else if (b.id === "kill-leader") r = await adminApi("/api/kill-leader", { method: "POST" });
   else if (b.classList.contains("run")) return startRun(b.dataset.s);
   else return;
+  if (!r) return;
   $("#manual-msg").textContent = r.ok
     ? (r.signal_to_dead_ms !== undefined ? `已對 zk${r.sid} 送出 SIGKILL，${r.signal_to_dead_ms} ms 後確認停止` : `zk${r.sid} 已啟動（PID ${r.pid}）`)
     : `失敗：${r.error}`;
@@ -71,7 +136,8 @@ document.addEventListener("click", async (e) => {
 
 // ---------- experiments ----------
 async function startRun(s) {
-  const r = await api(`/api/run/${s}`, { method: "POST" });
+  const r = await adminApi(`/api/run/${s}`, { method: "POST" });
+  if (!r) return;
   if (!r.ok) { alert(r.error); return; }
   since = 0;
   $("#log").innerHTML = "";
@@ -92,7 +158,8 @@ function eventLine(e) {
 }
 
 async function pollRun() {
-  const d = await api(`/api/run?since=${since}`);
+  let d;
+  try { d = await api(`/api/run?since=${since}`); } catch { return; }
   const st = $("#run-state");
   if (!d.scenario) { st.textContent = "閒置"; st.className = "pill idle"; clearInterval(runTimer); return; }
   $("#run-id").textContent = d.run_id || "";
@@ -131,5 +198,6 @@ async function loadHistory() {
 
 pollCluster();
 setInterval(pollCluster, 1000);
+checkAdmin();
 pollRun();
 loadHistory();

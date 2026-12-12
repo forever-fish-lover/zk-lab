@@ -15,7 +15,7 @@ import time
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, jsonify, redirect, render_template, request
 
 from ..backend import BackendError, DockerBackend
 from ..collector import Collector, healthy, leaders
@@ -230,6 +230,18 @@ def create_app(inventory: str = "configs/docker.json", out: str = "runs") -> Fla
                                  "kill_to_leader_ms": fo.get("signal_to_role_seen_ms"),
                                  "kill_to_stable_ms": fo.get("signal_to_stable_ok_ms")})
         return jsonify(rows=rows)
+
+    # ---------- admin login (Cloudflare Access) ----------
+    # Both routes sit under /api/run/*, which Cloudflare Access restricts to admins, so reaching
+    # them at all means the browser holds an admin session. Neither changes any state.
+    @app.get("/api/run/login")
+    def admin_login():
+        return redirect("/")
+
+    @app.get("/api/run/whoami")
+    def whoami():
+        # Header is set by Cloudflare Access; absent when opened locally on 127.0.0.1.
+        return jsonify(admin=True, email=request.headers.get("Cf-Access-Authenticated-User-Email"))
 
     @app.get("/")
     def index():
