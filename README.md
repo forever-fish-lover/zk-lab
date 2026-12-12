@@ -21,6 +21,17 @@ uv run python -m src run e2 --trials 5     # 正式量測：連跑 5 次
 
 結束代碼：`0` PASS、`1` FAIL、`2` INCONCLUSIVE、`3` 環境／程式錯誤。
 
+## Web 控制台（Flask）
+
+```powershell
+uv run python -m src.webui                 # 開 http://127.0.0.1:5000
+```
+
+- 每秒顯示三台的角色、ZAB 階段、zxid、PID，以及最近 90 秒的角色時間軸（伺服器端取樣，重新整理頁面不會消失）。
+- 按鈕執行 E0–E3：在背景執行緒跑，和 CLI 共用 `src/runner.py` 的 `run_trial()`，結果同樣寫進 `runs/<run_id>/`；執行中即時顯示事件紀錄與各 writer 的成功／不明筆數，結束後列出所有檢查與指標。
+- 手動操作：對單台 SIGKILL、用原資料重新啟動、「殺掉目前的 Leader」（按下時才即時查詢 Leader）。
+- 防呆：同時只跑一個實驗；實驗進行中手動操作會被拒絕（HTTP 409）。只綁 `127.0.0.1`，因為這個頁面可以 kill 容器。
+
 ## 實驗
 
 | 指令 | 內容 |
@@ -38,6 +49,9 @@ uv run python -m src run e2 --trials 5     # 正式量測：連跑 5 次
 | `docker-compose.yml` | 3 個 ZK container，`restart: "no"`、固定 IP、各自的 volume |
 | `configs/docker.json` | inventory：節點、port、速率、逾時等設定 |
 | `src/__main__.py` | 命令列入口（`python -m src ...`） |
+| `src/runner.py` | `run_trial()`：跑一次實驗、出錯時緊急復原並寫出結果（CLI 與 Web 共用） |
+| `src/webui/` | Flask 控制台：`app.py`（API 與背景取樣）、`templates/index.html`、`static/app.js`、`static/style.css` |
+| `report/` | 報告簡報（含課程講義對照、實作細節、真實事故） |
 | `src/backend.py` | DockerBackend：確認 PID 1 是 QuorumPeerMain、核對身分後才 SIGKILL、重啟 |
 | `src/collector.py` | 每 250 ms 平行查詢各節點 AdminServer 的 `zabstate`／`leader` |
 | `src/workload.py` | Writer：不可變的 create-only 紀錄，每筆操作有明確狀態機（API_OK／UNKNOWN／NOT_SENT／RECONCILED_PRESENT／CONFLICT） |

@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ZooKeeper 容錯實驗控制台</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header>
+  <div>
+    <h1>ZooKeeper 容錯實驗控制台</h1>
+    <p class="sub">{{ profile }} · {{ note }}</p>
+  </div>
+  <!-- <div id="health" class="pill">連線中…</div> -->
+</header>
+
+<main>
+  <section class="panel">
+    <div class="panel-head">
+      <h2>叢集狀態 <span class="hint">每秒更新</span></h2>
+      <button id="kill-leader" class="danger">殺掉目前的 Leader</button>
+    </div>
+    <div id="nodes" class="nodes"></div>
+    <div class="timeline-wrap">
+      <h3>角色時間軸 <span class="hint">最近 90 秒，一格 = 一次查詢</span></h3>
+      <div id="timeline"></div>
+      <div class="legend">
+        <span><i class="leader"></i>Leader</span>
+        <span><i class="follower"></i>Follower</span>
+        <span><i class="ns"></i>不提供服務（選舉中／無多數派）</span>
+        <span><i class="down"></i>程序已停止</span>
+      </div>
+    </div>
+    <p id="manual-msg" class="msg"></p>
+  </section>
+
+  <section class="panel">
+    <h2>實驗</h2>
+    <div class="scenarios">
+      {% for key, s in scenarios.items() %}
+      <div class="scenario">
+        <h3>{{ s.title }}</h3>
+        <p>{{ s.what }}</p>
+        <button class="run" data-s="{{ key }}">執行 <span class="secs">約 {{ s.secs }} 秒</span></button>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="panel two">
+    <div>
+      <div class="panel-head">
+        <h2>執行過程 <span id="run-id" class="hint"></span></h2>
+        <span id="run-state" class="pill idle">閒置</span>
+      </div>
+      <div id="writers" class="writers"></div>
+      <div id="log" class="log"></div>
+    </div>
+    <div>
+      <h2>結果</h2>
+      <div id="result" class="result"><p class="hint">實驗結束後顯示檢查項目與指標。</p></div>
+      <!-- <h3>最近的實驗</h3>
+      <table id="history" class="history"></table> -->
+    </div>
+  </section>
+</main>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

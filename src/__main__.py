@@ -16,6 +16,7 @@ import time
 from .backend import DockerBackend
 from .collector import Collector, healthy, role_line
 from .common import Recorder, load_inventory
+from .runner import run_trial
 from .scenarios import SCENARIOS, Experiment
 
 CODES = {"PASS": 0, "FAIL": 1, "INCONCLUSIVE": 2}
@@ -50,15 +51,7 @@ def cmd_run(inv, scenario: str, trials: int, out: str) -> int:
     results = []
     for i in range(trials):
         print(f"\n===== {scenario.upper()} trial {i + 1}/{trials} =====")
-        x = Experiment(inv, scenario, out)
-        try:
-            res = SCENARIOS[scenario](x)
-        except Exception as e:  # noqa: BLE001
-            print(f"!! harness/environment error: {e!r}")
-            x.check("harness_error", None, repr(e))
-            x.emergency_cleanup()
-            x.finish()
-            res = "ERROR"
+        x, res = run_trial(inv, scenario, out)
         results.append((x.run_id, res))
         print(f"----- {x.run_id}: {res}  ({x.rec.run_dir})")
         if i + 1 < trials:
