@@ -1,7 +1,8 @@
 // ZooKeeper 實驗控制台：輪詢 /api/cluster（每秒）與 /api/run（實驗中每 0.5 秒）
 const $ = (s) => document.querySelector(s);
 const TL_LEN = 90;
-let since = 0, runTimer = null, busy = false;
+let since = 0, busy = false;
+let runKey = null, resultShown = false;   // which run the log on screen belongs to
 
 const CELL = { LEADER: "leader", FOLLOWER: "follower", DOWN: "down" };
 const ROLE_TEXT = { LEADER: "LEADER", FOLLOWER: "Follower", DOWN: "已停止", NOT_SERVING: "不提供服務", UNREACHABLE: "連不到", UNKNOWN: "?" };
@@ -139,12 +140,7 @@ async function startRun(s) {
   const r = await adminApi(`/api/run/${s}`, { method: "POST" });
   if (!r) return;
   if (!r.ok) { alert(r.error); return; }
-  since = 0;
-  $("#log").innerHTML = "";
-  $("#result").innerHTML = '<p class="hint">實驗進行中…</p>';
-  clearInterval(runTimer);
-  runTimer = setInterval(pollRun, 500);
-  pollRun();
+  pollRun();          // the loop below would pick it up anyway; this just makes it instant
 }
 
 function eventLine(e) {
@@ -157,27 +153,48 @@ function eventLine(e) {
   return `<div><span class="t">${e.t.toFixed(3)}s</span><span class="${cls}">${esc(e.name)}</span> <span class="d">${esc(d)}</span></div>`;
 }
 
+// Every open tab polls the run state, not only the one that pressed "run": viewers (students)
+// see the log, writers and result live. A new run is detected by its start time.
 async function pollRun() {
   let d;
-  try { d = await api(`/api/run?since=${since}`); } catch { return; }
+  const sent = since;
+  try { d = await api(`/api/run?since=${sent}`); } catch { return; }
   const st = $("#run-state");
-  if (!d.scenario) { st.textContent = "閒置"; st.className = "pill idle"; clearInterval(runTimer); return; }
+  if (!d.scenario) { st.textContent = "閒置"; st.className = "pill idle"; return; }
+
+  if (d.started !== runKey) {
+    runKey = d.started;
+    since = 0;
+    resultShown = false;
+    $("#log").innerHTML = "";
+    $("#writers").innerHTML = "";
+    $("#result").innerHTML = '<p class="hint">實驗進行中…</p>';
+    if (sent !== 0) return;      // events were read from an offset of the previous run; refetch from 0
+  }
+
   $("#run-id").textContent = d.run_id || "";
   st.textContent = d.running ? `${d.scenario.toUpperCase()} 執行中 · ${d.elapsed}s` : (d.result || "完成");
   st.className = "pill " + (d.running ? "running" : d.result === "PASS" ? "ok" : "bad");
   if (d.events.length) {
     const log = $("#log");
+    const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
     log.insertAdjacentHTML("beforeend", d.events.map(eventLine).join(""));
-    log.scrollTop = log.scrollHeight;
+    if (atBottom) log.scrollTop = log.scrollHeight;     // don't yank a viewer who scrolled up to read
     since = d.next;
   }
   $("#writers").innerHTML = d.writers.map((w) =>
     `<div class="writer">${esc(w.id)}：成功 <b>${w.acked}</b> · 不明 <b>${w.unknown}</b>${w.reconciled ? ` · 查證存在 <b>${w.reconciled}</b>` : ""} · ${w.closed ? "已關閉" : w.connected ? "已連線" : "未連線"}</div>`).join("");
-  if (!d.running && d.summary) {
-    clearInterval(runTimer);
+  if (!d.running && d.summary && !resultShown) {
+    resultShown = true;
     renderResult(d.summary);
     loadHistory();
   }
+}
+
+// 0.5 s while something is running, 1 s otherwise; never two requests in flight.
+async function runLoop() {
+  await pollRun();
+  setTimeout(runLoop, busy ? 500 : 1000);
 }
 
 function renderResult(s) {
@@ -199,5 +216,5 @@ async function loadHistory() {
 pollCluster();
 setInterval(pollCluster, 1000);
 checkAdmin();
-pollRun();
+runLoop();
 loadHistory();
