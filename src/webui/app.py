@@ -15,7 +15,7 @@ import time
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, jsonify, redirect, render_template, request, url_for
 
 from ..backend import BackendError, DockerBackend
 from ..collector import Collector, healthy, leaders
@@ -164,6 +164,7 @@ def create_app(inventory: str = "configs/docker.json", out: str = "runs") -> Fla
         x = run["x"]
         since = request.args.get("since", default=0, type=int)
         resp = {"scenario": run["scenario"], "running": busy(), "result": run["result"],
+                "started": run["started"],     # identifies the run, so viewers notice a new one
                 "elapsed": round(time.time() - run["started"], 1) if run["started"] else None,
                 "events": [], "next": since, "writers": [], "summary": None}
         if x is None:
@@ -230,6 +231,34 @@ def create_app(inventory: str = "configs/docker.json", out: str = "runs") -> Fla
                                  "kill_to_leader_ms": fo.get("signal_to_role_seen_ms"),
                                  "kill_to_stable_ms": fo.get("signal_to_stable_ok_ms")})
         return jsonify(rows=rows)
+
+    # ---------- admin login (Cloudflare Access) ----------
+    # Both routes sit under /api/run/*, which Cloudflare Access restricts to admins, so reaching
+    # them at all means the browser holds an admin session. Neither changes any state.
+    @app.get("/api/run/login")
+    def admin_login():
+        return redirect("/")
+
+    @app.get("/api/run/whoami")
+    def whoami():
+        # Header is set by Cloudflare Access; absent when opened locally on 127.0.0.1.
+        return jsonify(admin=True, email=request.headers.get("Cf-Access-Authenticated-User-Email"))
+
+    # Cache busting: Cloudflare (and browsers) keep static files for hours, so every static URL
+    # carries the file's mtime; editing app.js or style.css changes the URL and forces a refetch.
+    @app.context_processor
+    def static_versioning():
+        def asset(name: str) -> str:
+            path = os.path.join(app.static_folder, name)
+            return url_for("static", filename=name, v=int(os.path.getmtime(path)))
+        return {"asset": asset}
+
+    # The page itself must never be cached, or it would keep pointing at old asset versions.
+    @app.after_request
+    def no_store_html(resp):
+        if resp.mimetype == "text/html":
+            resp.headers["Cache-Control"] = "no-store"
+        return resp
 
     @app.get("/")
     def index():
